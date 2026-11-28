@@ -32,6 +32,7 @@ const STATIC = [
   { path: '/contact', priority: 0.6, changeFrequency: 'yearly' },
   // /search is noindex (results pages have no content of their own), so it is not listed.
   { path: '/privacy', priority: 0.2, changeFrequency: 'yearly' },
+  { path: '/privacy/app', priority: 0.2, changeFrequency: 'yearly' },
   { path: '/terms', priority: 0.2, changeFrequency: 'yearly' },
 ];
 
