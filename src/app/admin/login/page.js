@@ -1,9 +1,12 @@
 'use client';
 
 import '../admin.css';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase-client';
+
+const NO_ACCESS =
+  'This account does not have website access. Truck and crew accounts sign in through the Piedmont app.';
 
 export default function AdminLogin() {
   const router = useRouter();
@@ -11,6 +14,14 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // Sent here by the middleware: signed in, but not a website account.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('denied')) {
+      createClient().auth.signOut();
+      setError(NO_ACCESS);
+    }
+  }, []);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -21,6 +32,13 @@ export default function AdminLogin() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         setError(error.message);
+        setLoading(false);
+        return;
+      }
+      const { data: isWeb } = await supabase.rpc('is_web_staff');
+      if (!isWeb) {
+        await supabase.auth.signOut();
+        setError(NO_ACCESS);
         setLoading(false);
       } else {
         router.push('/admin');
