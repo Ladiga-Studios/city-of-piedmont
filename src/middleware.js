@@ -1,4 +1,5 @@
 import { createServerClient } from '@supabase/ssr';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 // Website admin is for accounts with the 'web' role in public.staff.
@@ -7,7 +8,32 @@ import { NextResponse } from 'next/server';
 // The database enforces the same rule (public.is_web_staff() in the RLS
 // policies); this check covers the service-role API routes and the pages.
 
+// The Piedmont app sends its Supabase access token as a Bearer header on
+// /api/admin calls (no cookies in the app). Same web-role check.
+async function checkAppToken(token) {
+  const supabase = createSupabaseClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    }
+  );
+  const { data: { user } } = await supabase.auth.getUser(token);
+  if (!user) return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
+  const { data: isWeb, error } = await supabase.rpc('is_web_staff');
+  if (error || !isWeb) {
+    return NextResponse.json({ error: 'This account does not have website access.' }, { status: 403 });
+  }
+  return NextResponse.next();
+}
+
 export async function middleware(request) {
+  const auth = /^Bearer\s+(.+)$/i.exec(request.headers.get('authorization') || '');
+  if (auth && request.nextUrl.pathname.startsWith('/api/admin')) {
+    return checkAppToken(auth[1].trim());
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
