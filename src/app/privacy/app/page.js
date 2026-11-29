@@ -3,12 +3,18 @@ import Link from 'next/link';
 import { SITE } from '@/lib/site';
 import { pageMeta } from '@/lib/seo';
 
-export const metadata = pageMeta({
-  title: 'City of Piedmont App Privacy Policy',
-  description:
-    'What the City of Piedmont app for iPhone, iPad and Android collects, why, who can see it, and how to have it removed.',
-  path: '/privacy/app',
-});
+// Kept out of search results until the app launches (Nate, Nov 29, 2026): the
+// store reviewers need this URL, but the pickup service isn't announced yet.
+// At launch: delete `robots` here and put /privacy/app back in sitemap.js.
+export const metadata = {
+  ...pageMeta({
+    title: 'City of Piedmont App Privacy Policy',
+    description:
+      'What the City of Piedmont app for iPhone, iPad and Android collects, why, who can see it, and how to have it removed.',
+    path: '/privacy/app',
+  }),
+  robots: { index: false, follow: false },
+};
 
 const UPDATED = 'November 28, 2026';
 
