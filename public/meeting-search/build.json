@@ -1,29 +1,29 @@
 {
- "generated_at": "2026-12-03T13:33:09.749Z",
- "meetings": 73,
- "items": 1111,
- "latest_meeting": "2026-11-17",
+ "generated_at": "2026-12-16T20:20:42.560Z",
+ "meetings": 74,
+ "items": 1121,
+ "latest_meeting": "2026-12-01",
  "kinds": {
-  "call to order": 140,
-  "minutes": 18,
-  "bills": 71,
+  "call to order": 142,
+  "minutes": 19,
+  "bills": 72,
+  "purchase": 51,
+  "business": 330,
+  "visitors": 62,
+  "reports": 235,
+  "adjournment": 71,
   "bid": 12,
-  "business": 329,
-  "visitors": 61,
-  "reports": 233,
-  "adjournment": 70,
   "resolution": 73,
   "ordinance": 25,
-  "purchase": 50,
   "contract": 8,
   "appointment": 21
  },
  "years": {
   "2024": 398,
   "2025": 455,
-  "2026": 258
+  "2026": 268
  },
- "fingerprint": "58750e0e6bb92554f0689b0b07b21325b4e4d028a0a6c9b8ed6a40b51b9778ed",
+ "fingerprint": "50c340bd39bfb715124c68e5ffeddd9d474a44d489d334bed22a7cfc95266c01",
  "model": "nomic-ai/nomic-embed-text-v1.5",
  "westmarch": "0.0.20-dev",
  "eval": {
