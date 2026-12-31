@@ -12,26 +12,28 @@ export const metadata = pageMeta({
 
 export const revalidate = 300;
 
-async function anchoredCount() {
+async function filings() {
+  const none = { total: 0, publisher: null, moved: false };
   try {
     const supabase = createClient();
-    const tables = ['minutes', 'public_notices', 'news'];
-    let total = 0;
-    for (const t of tables) {
-      const { count } = await supabase
-        .from(t)
-        .select('id', { count: 'exact', head: true })
-        .eq('anchor_status', 'anchored');
-      total += count || 0;
-    }
-    return total;
+    const results = await Promise.all(['minutes', 'public_notices', 'news'].map((t) => supabase
+      .from(t)
+      .select('anchor_network, anchor_publisher, anchor_prior')
+      .eq('anchor_status', 'anchored')));
+    const rows = results.flatMap((r) => r.data || []);
+    const onBase = rows.filter((r) => r.anchor_network === 'base');
+    return {
+      total: rows.length,
+      publisher: onBase[0]?.anchor_publisher || null,
+      moved: onBase.length === rows.length && onBase.some((r) => r.anchor_prior),
+    };
   } catch {
-    return 0;
+    return none;
   }
 }
 
 export default async function RecordsPage() {
-  const count = await anchoredCount();
+  const { total: count, publisher, moved } = await filings();
 
   return (
     <>
@@ -119,14 +121,30 @@ export default async function RecordsPage() {
             For those who want to check the math: the archive is built on{' '}
             <a href="https://github.com/fangorn-network/fangorn" target="_blank" rel="noopener noreferrer">
               Fangorn
-            </a>, an open-source system for verifiable public data. Each record class
-            (minutes, notices, news) is a namespace in the city&rsquo;s data graph; each
-            filing is a content-addressed entry, and the archive&rsquo;s current state is
-            settled on a public ledger where every update is timestamped and every previous
-            state remains checkable. The &ldquo;public ledger entry&rdquo; link under any
-            filed record opens the corresponding settlement transaction, which anyone can
-            inspect without an account.
+            </a>, an open-source system for verifiable public data. Each kind of record
+            (minutes, notices, news) has its own repository; each filing is a
+            content-addressed entry, and the archive&rsquo;s current state is settled on{' '}
+            {publisher ? 'Base, a public ledger' : 'a public ledger'} where every update is
+            timestamped and every previous state remains checkable. The &ldquo;public ledger
+            entry&rdquo; link under any filed record opens the corresponding settlement
+            transaction, which anyone can inspect without an account.
           </p>
+          {publisher && (
+            <p>
+              Anyone can publish to Fangorn, so check who a filing is from. The city&rsquo;s
+              own filings all come from this address:{' '}
+              <a href={`https://basescan.org/address/${publisher}`} target="_blank" rel="noopener noreferrer">
+                <code style={{ wordBreak: 'break-all' }}>{publisher}</code>
+              </a>
+            </p>
+          )}
+          {moved && (
+            <p>
+              The records posted here through December 2026 were first filed on Fangorn&rsquo;s
+              test network, then filed again on the permanent one. Each of those entries
+              keeps a pointer to its first filing.
+            </p>
+          )}
 
           <p>
             Questions about a specific record?{' '}

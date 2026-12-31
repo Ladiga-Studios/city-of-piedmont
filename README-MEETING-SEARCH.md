@@ -59,5 +59,5 @@ piedmontcity.org/government/minutes ─► fangorn/sources/minutes.py ─► wes
 
 To build the view on a laptop: `cd fangorn && python -m venv .venv && .venv/bin/pip install -r sources/requirements.txt && npm ci && npm run site:crawl`.
 
-The existing "Permanent Record" anchoring (`README-FANGORN.md`) is separate and unchanged; it
-still runs on the SDK version in the root `package.json`.
+The "Permanent Record" filings (`README-FANGORN.md`) are separate; they use
+`@fangorn-network/logbook` from the root `package.json`.

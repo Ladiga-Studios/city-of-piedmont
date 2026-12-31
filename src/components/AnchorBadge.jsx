@@ -23,11 +23,26 @@ function shortHash(h, n = 10) {
   return h && h.length > n * 2 ? `${h.slice(0, n)}…${h.slice(-n)}` : h;
 }
 
-export default function AnchorBadge({ record }) {
+// Where a filing can be looked up. Records filed before January 2027 sit on
+// Fangorn's test network until the sweep files them again on Base.
+const LEDGERS = {
+  base: 'https://basescan.org/tx/',
+  arbitrumSepolia: 'https://sepolia.arbiscan.io/tx/',
+};
+const REPOS = { minutes: 'piedmont-minutes', notices: 'piedmont-notices' };
+
+export default function AnchorBadge({ record, kind }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   if (!record || record.anchor_status !== 'anchored') return null;
+
+  const onBase = record.anchor_network === 'base';
+  const ledger = LEDGERS[record.anchor_network] || LEDGERS.arbitrumSepolia;
+  const entryId = record.anchor_commit_cid || record.anchor_vertex_cid;
+  const archive = onBase && record.anchor_publisher && REPOS[kind]
+    ? `https://fangorn.network/#/data/base/${record.anchor_publisher}/${REPOS[kind]}`
+    : null;
 
   async function copyHash() {
     try {
@@ -84,10 +99,15 @@ export default function AnchorBadge({ record }) {
                 </dd>
               </>
             )}
-            {record.anchor_commit_cid && (
+            {entryId && (
               <>
                 <dt>Archive entry</dt>
-                <dd><code>{shortHash(record.anchor_commit_cid)}</code></dd>
+                <dd>
+                  <code>{shortHash(entryId)}</code>
+                  {archive && (
+                    <a href={archive} target="_blank" rel="noopener noreferrer">Open the archive ↗</a>
+                  )}
+                </dd>
               </>
             )}
             {record.anchor_tx && (
@@ -95,12 +115,18 @@ export default function AnchorBadge({ record }) {
                 <dt>Public ledger entry</dt>
                 <dd>
                   <a
-                    href={`https://sepolia.arbiscan.io/tx/${record.anchor_tx}`}
+                    href={`${ledger}${record.anchor_tx}`}
                     target="_blank" rel="noopener noreferrer"
                   >
                     View settlement record ↗
                   </a>
                 </dd>
+              </>
+            )}
+            {onBase && record.anchor_prior?.filed_at && (
+              <>
+                <dt>First filed</dt>
+                <dd>{fmtDate(record.anchor_prior.filed_at)}, on Fangorn&rsquo;s test network</dd>
               </>
             )}
           </dl>

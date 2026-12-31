@@ -90,8 +90,8 @@ export async function POST(request) {
   }
 
   // --- anchor in the permanent record (never fails the upload) ---
-  // On failure the row stays 'pending'/'failed' and `npm run anchor`
-  // picks it up later.
+  // On failure the row stays 'pending'/'failed' and the hourly sweep
+  // picks it up.
   const anchor = await tryAnchorRecord(
     supabase, 'minutes', 'minutes', inserted, minutesPayload(inserted)
   );

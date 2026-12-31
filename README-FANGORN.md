@@ -1,130 +1,90 @@
-# Permanent Record (Fangorn) — Setup & Operations
+# Permanent Record (Fangorn): setup and operations
 
-Tamper-evident anchoring for the city's published records. When staff post
-council minutes, a public notice, or a news item, the site computes the
-document's SHA-256 fingerprint and files it — with public metadata — in the
-city's [Fangorn](https://github.com/fangorn-network/fangorn) metagraph, whose
-state root settles on-chain. Anyone can later re-hash a posted PDF and prove
-it matches (or doesn't match) what the city filed.
+When staff post council minutes, a public notice or a news item, the site computes the
+document's SHA-256 fingerprint and files it, with public metadata, in the city's repos on
+[Fangorn](https://fangorn.network). Each filing is settled on **Base mainnet**, a production
+public ledger. Anyone can re-hash a posted PDF and check it against what the city filed.
 
-**Design decisions (deliberate — don't change casually):**
+From August to December 2026 this ran on a test network (Arbitrum Sepolia). See "The move to
+mainnet" below.
 
-- **Hash-only.** Document bytes are never uploaded to IPFS. Only the
-  fingerprint + already-public metadata (title, date, URL) are anchored. If a
-  PDF with private info is ever posted by mistake, it can still be pulled from
-  Supabase; the anchor only proves a file with that hash existed.
-- **Never blocking.** Anchoring failures never fail an upload. Rows are marked
-  `pending`/`failed` and `npm run anchor` retries them.
-- **Env-gated.** With no `FANGORN_*` vars set, the site behaves exactly as
-  before. The public badge only renders on records that are actually anchored.
-- **Edits are versions, not erasures.** News edits produce a new fingerprint
-  anchored with a `supersedes_sha256` pointer to the old one. Minutes and
-  notices are treated as immutable once posted.
+## Rules (deliberate, don't change casually)
 
-## What was added
+- **Fingerprints only.** Document bytes and text are never sent. Filings can't be deleted by
+  anyone. A PDF posted by mistake can still be pulled from Supabase.
+- **Never blocking.** A filing that fails never fails an upload. The row is marked `failed`
+  and the hourly sweep retries it.
+- **Off without a token.** With no `FANGORN_TOKEN`, nothing is filed and rows wait as `pending`.
+- **Mainnet only.** Before filing, the site asks the view which network it is on and refuses
+  anything but `base`.
+- **Edits are versions.** A changed news item is filed again with `supersedes_sha256`. Minutes
+  and notices don't change once posted: if a PDF stops matching its fingerprint, the sweep
+  holds it back and says so in `anchor_error`.
 
-| File | Purpose |
+## How it works
+
+```
+admin upload ─► tryAnchorRecord ─┐
+                                 ├─► @fangorn-network/logbook ─► the city's Fangorn view ─► Base
+hourly sweep ─► sweepRecords ────┘        (FANGORN_TOKEN)          (signs, relays, pays the fee)
+```
+
+| Where | What |
 |---|---|
-| `supabase-add-fangorn.sql` | Migration: anchor columns on `minutes`, `public_notices`, `news` |
-| `src/lib/fangorn-anchor.js` | Server-only anchoring module (lazy SDK import) |
-| `scripts/anchor-records.mjs` | Backfill + retry sweep (`npm run anchor`) |
-| `src/components/AnchorBadge.jsx` | Public "Filed in the permanent record" mark |
-| `src/app/government/records/page.js` | Plain-language explainer + self-verify instructions |
-| Edits | `upload-minutes`, `upload-notice`, `save-news` routes now fingerprint + anchor; badge wired into minutes & notices pages; styles in `pages.css`; sitemap entry |
+| `src/lib/fangorn-anchor.js` | Fingerprints, payloads, filing one record or many |
+| `src/lib/anchor-sweep.js`, `src/app/api/cron/file-records` | The sweep and its route |
+| `supabase-fangorn-mainnet.sql` | Columns, the sweep's secret, the hourly `file-records` job |
+| `src/components/AnchorBadge.jsx` | "Filed in the permanent record" on minutes and notices |
+| `src/app/government/records/page.js` | The public explainer, with the city's publisher address |
+
+Repos: `piedmont-minutes`, `piedmont-notices`, `piedmont-news`. A record's id is its Supabase
+row id. The site holds no wallet key, no funds and no storage account. Fangorn's free tier is
+500 publishes a month, and one sweep of up to 40 records is at most three.
 
 ## Setup
 
-### 1. Run the migration
+1. Sign in at fangorn.network with an email the city will keep. That account **is** the city's
+   publishing identity.
+2. Account → Views → New view. Name `piedmont-city-records`, public, following the three repos
+   above under the account's own address.
+3. Open the connect link and approve it. It gives a grant that can publish to those three repos
+   and nothing else:
+   `https://fangorn.network/#/connect?app=https%3A%2F%2Ffangorn.network%2Fapps%2Fpiedmont-city-records&repos=piedmont-minutes%2Cpiedmont-notices%2Cpiedmont-news&name=Piedmont+City+Records`
+4. In Vercel (project `city-of-piedmont`), add the grant as `FANGORN_TOKEN`, Production only,
+   and redeploy. If the view has another name, also set `FANGORN_VIEW_URL`.
 
-Supabase Dashboard → SQL Editor → paste `supabase-add-fangorn.sql` → Run.
-(Safe to re-run.)
+Don't use an account token ("Everything") here: it reaches the whole account, spending included.
 
-### 2. Create the city's publishing wallet
+The sweep files whatever is waiting at 23 minutes past the hour. To run it now:
 
-Create a **new, dedicated** Ethereum wallet for the city — never reuse a
-personal one. Record the private key and the address somewhere the city
-controls (not just your laptop): this key **is** the city's publishing
-identity. If it's lost, a new identity must be registered and the archive
-re-anchored under it; if it leaks, someone else can publish as the city.
-
-Fund it with a small amount of **Arbitrum Sepolia testnet ETH** (free from any
-Sepolia faucet, bridged to Arbitrum Sepolia). Anchoring costs fractions of a
-cent-equivalent per batch.
-
-### 3. Create a Pinata account
-
-Free tier at pinata.cloud → create an API key (JWT) and note your dedicated
-gateway URL. (Hash-only anchoring stores tiny metadata blocks, so usage is
-negligible.)
-
-### 4. Configure `.env.local`
-
-```
-FANGORN_PRIVATE_KEY=0x...
-FANGORN_PINATA_JWT=eyJ...
-FANGORN_PINATA_GATEWAY=https://your-gw.mypinata.cloud
-FANGORN_APP_ID=piedmont-al
+```sql
+select public.file_records_call();                                  -- null: nothing is waiting
+select status_code, content from net._http_response order by id desc limit 1;
 ```
 
-Add the same vars to your hosting provider (e.g. Vercel) as server-side env
-vars so the live upload routes can anchor.
+## Operations
 
-### 5. One-time on-chain registration
+- **Where things stand:**
+  `select anchor_status, anchor_network, count(*), max(anchor_error) from minutes group by 1, 2;`
+  (also `public_notices`, `news`).
+- **Statuses:** `pending`, `anchored`, `failed` (see `anchor_error`), `skipped` (set by hand to
+  leave a record out).
+- **A leaked token** can add, replace or remove entries in the three repos under the city's
+  name (earlier versions stay on the ledger). It can't spend or touch anything else. Approve the
+  connect link again: the new grant replaces the old one.
+- **Moving to another Fangorn account:** set `anchor_network = null` on the rows and the sweep
+  files everything under the new address. The old filings stay where they are.
 
-```bash
-npm install
-npx fangorn init        # interactive; or rely on ETH_PRIVATE_KEY / PINATA_* env vars
-npx fangorn register    # registers the city wallet as a data publisher
-```
+## The move to mainnet
 
-If the app id `piedmont-al` has never been claimed, also run
-`npx fangorn register-app` once.
+- Every record filed on the test network is filed again on Base. The old filing is kept in
+  `anchor_prior`, and in the new record as `earlier_filing`.
+- Until a record's new filing lands, its badge keeps linking to the test network.
+- Records are downloaded and hashed again before filing.
+- Once `select count(*) from minutes where anchor_network <> 'base'` is 0 (and the same for the
+  other two tables), delete `FANGORN_PRIVATE_KEY`, `FANGORN_PINATA_JWT`,
+  `FANGORN_PINATA_GATEWAY` and `FANGORN_APP_ID` from Vercel. Keep the old key somewhere safe:
+  it proves who made the test filings.
 
-### 6. Backfill the existing archive
-
-```bash
-npm run anchor -- --status   # see counts per table
-npm run anchor -- --dry      # preview what will be anchored
-npm run anchor               # anchor everything pending (≤3 transactions)
-```
-
-The sweep downloads each already-posted PDF, fingerprints it, stores the hash,
-and anchors each table as one batch. From then on, new uploads anchor
-automatically at post time; schedule `npm run anchor` (nightly cron or a
-Vercel cron job hitting a small wrapper) as the retry net.
-
-## Operations notes
-
-- **Verify end-to-end once:** post a test notice, expand its badge, follow the
-  ledger link, then delete the test row. (Deleting the DB row removes it from
-  the site; the anchored fingerprint remains in the archive, which is the
-  expected behavior — anchors are proof of publication, not the publication.)
-- **Redactions:** because only hashes are anchored, replacing a PDF that
-  accidentally contained private info is possible (swap the file in Storage,
-  re-fingerprint, re-anchor). The old hash remains on record; the file it
-  described does not. Establish a review step before posting rather than
-  relying on this.
-- **Status meanings:** `pending` (not yet attempted / awaiting sweep),
-  `anchored`, `failed` (see `anchor_error`; sweep retries), `skipped` (set
-  manually to exclude a record).
-
-## Important caveats — read before presenting this to the city
-
-1. **This is a pilot on a testnet.** Fangorn currently settles on Arbitrum
-   *Sepolia*, a test network that offers no permanence guarantees and can be
-   reset. The SHA-256 fingerprints stored in the city's own database are real
-   and verifiable today, but do **not** describe the on-chain layer as
-   "permanent" to officials until this moves to a production network. The
-   records explainer page already words this honestly. When a mainnet
-   deployment exists, re-running `npm run anchor` against it re-anchors the
-   full history cheaply.
-2. **Get sign-off.** These are the city's records. Present this as a
-   tamper-evident backup/integrity layer and get approval from the clerk,
-   mayor, or council before enabling it in production. Use the plain-language
-   framing from `/government/records` — avoid crypto vocabulary.
-3. **Key custody is civic infrastructure.** Decide with the city where the
-   publishing key lives, who can use it, and how it's recovered. A key on one
-   developer's laptop is a bus-factor problem for a public record.
-4. **Project maturity.** The Fangorn SDK is young and moving fast (versions
-   are date-stamped). Pin the version in `package.json` before production and
-   review upstream changes before upgrading.
+The council minutes search (`README-MEETING-SEARCH.md`) is separate. It is a static index served
+by this site and isn't on any network.

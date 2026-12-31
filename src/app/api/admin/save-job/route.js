@@ -95,15 +95,22 @@ export async function POST(request) {
   let newsWarning = null;
   if (postNews) {
     const n = newsFrom(job);
-    n.sha256 = newsSha256(n);
     let res;
+    let changed = true;
     if (newsId) {
-      res = await supabase.from('news').update(n).eq('id', newsId).select().single();
+      // The fingerprint covers the publish date, so hash with the article's own.
+      const { data: old } = await supabase.from('news').select('published_at, sha256').eq('id', newsId).maybeSingle();
+      const sha256 = newsSha256({ ...n, published_at: old?.published_at });
+      changed = old?.sha256 !== sha256;
+      const version = changed ? { sha256, prev_sha256: old?.sha256 || null, anchor_status: 'pending' } : {};
+      res = await supabase.from('news').update({ ...n, ...version }).eq('id', newsId).select().single();
       if (res.error) { newsId = null; }               // article was deleted by hand — recreate below
     }
     if (!newsId) {
       n.slug = newsSlugify(`now-hiring-${job.title}-${job.deadline_date.slice(0, 4)}`);
       n.published_at = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+      n.sha256 = newsSha256(n);
+      changed = true;
       res = await supabase.from('news').insert(n).select().single();
     }
     if (res.error) {
@@ -111,8 +118,10 @@ export async function POST(request) {
     } else {
       newsId = res.data.id;
       // Permanent-record anchoring, same as the News console (never fails the save).
-      const a = await tryAnchorRecord(supabase, 'news', 'news', res.data, newsPayload(res.data)).catch(() => ({}));
-      if (a?.error) newsWarning = a.error;
+      if (changed) {
+        const a = await tryAnchorRecord(supabase, 'news', 'news', res.data, newsPayload(res.data)).catch(() => ({}));
+        if (a?.error) newsWarning = a.error;
+      }
     }
   } else if (newsId) {
     await supabase.from('news').delete().eq('id', newsId);
