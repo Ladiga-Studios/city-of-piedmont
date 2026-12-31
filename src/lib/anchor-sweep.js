@@ -80,7 +80,7 @@ export async function sweepRecords(supabase) {
   if (ready.length) {
     let receipts;
     try {
-      receipts = await fileRecords(ready.map(({ t, row }) => ({ kind: t.kind, id: row.id, payload: t.payload(row) })));
+      receipts = await fileRecords(ready.map(({ t, row }) => ({ kind: t.kind, id: row.id, payload: t.payload(row) })), { wait: 200_000 });
     } catch (err) {
       await Promise.all(ready.map(({ t, row }) => fail(t, row, err.message)));
       throw err;

@@ -11,7 +11,7 @@ import { sweepRecords } from '@/lib/anchor-sweep';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+export const maxDuration = 300; // most of it waiting on Fangorn
 
 function same(a, b) {
   const x = Buffer.from(a), y = Buffer.from(b);
