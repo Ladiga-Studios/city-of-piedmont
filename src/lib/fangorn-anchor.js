@@ -65,8 +65,11 @@ export function anchoringEnabled() {
   return Boolean(process.env.FANGORN_TOKEN);
 }
 
-// Uploads wait on this, so give up in time for the route to answer.
-const timedFetch = (url, init) => fetch(url, { ...init, cache: 'no-store', signal: AbortSignal.timeout(40_000) });
+// Fangorn answers once the filing is read back from the ledger, which can take
+// minutes when its connection to Base is rate-limited. Staff wait on an upload, so
+// that gives up sooner and leaves the record to the sweep, which can wait.
+const UPLOAD_WAIT = 40_000;
+const timedFetch = (ms) => (url, init) => fetch(url, { ...init, cache: 'no-store', signal: AbortSignal.timeout(ms) });
 
 // Fangorn runs test and production networks side by side. Ask the view which
 // one it's on before the first filing, so a view made on the test network
@@ -74,7 +77,7 @@ const timedFetch = (url, init) => fetch(url, { ...init, cache: 'no-store', signa
 let _viewOk = false;
 async function checkView() {
   if (_viewOk) return;
-  const res = await timedFetch(`${VIEW_URL}/api.json`);
+  const res = await timedFetch(20_000)(`${VIEW_URL}/api.json`);
   if (!res.ok) throw new Error(`Fangorn view ${VIEW_URL} answered ${res.status}. Has it been created?`);
   const view = await res.json();
   if (view.network !== NETWORK) throw new Error(`Fangorn view is on "${view.network}", not "${NETWORK}". Nothing was filed.`);
@@ -88,9 +91,10 @@ async function checkView() {
  * @param {Array<{kind: 'minutes'|'notices'|'news', id: string, payload: object}>} records
  *   `id` is the Supabase row id; filing an id again adds a new version of it.
  *   `payload` is public metadata and MUST already include sha256.
+ * @param {{wait?: number}} [options]  how long to wait for Fangorn, in ms
  * @returns {Promise<Record<string, {tx: string, cid: string, publisher: string}>>} by record id
  */
-export async function fileRecords(records) {
+export async function fileRecords(records, { wait = UPLOAD_WAIT } = {}) {
   if (!anchoringEnabled()) throw new Error('Filing is not configured (missing FANGORN_TOKEN).');
   if (!records?.length) throw new Error('No records to file.');
   for (const r of records) {
@@ -99,7 +103,7 @@ export async function fileRecords(records) {
   }
   await checkView();
 
-  const lb = logbook({ app: VIEW_URL, token: process.env.FANGORN_TOKEN, every: 0, fetch: timedFetch });
+  const lb = logbook({ app: VIEW_URL, token: process.env.FANGORN_TOKEN, every: 0, fetch: timedFetch(wait) });
   for (const r of records) lb.log(REPOS[r.kind], r.payload, { id: r.id, type: r.payload.kind });
   const answers = await lb.flush();
 
