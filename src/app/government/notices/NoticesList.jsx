@@ -24,7 +24,7 @@ function NoticeRow({ item, isBid }) {
             {closed ? 'Closed' : 'Closes'} {fmtNoticeDate(item.closes_date)}
           </span>
         )}
-        <AnchorBadge record={item} />
+        <AnchorBadge record={item} kind="notices" />
       </div>
       <a
         href={item.file_url}

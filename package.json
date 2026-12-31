@@ -6,11 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "anchor": "node scripts/anchor-records.mjs"
+    "lint": "next lint"
   },
   "dependencies": {
-    "@fangorn-network/sdk": "^2026.7.29",
+    "@fangorn-network/logbook": "0.1.0",
     "@supabase/ssr": "^0.4.0",
     "@supabase/supabase-js": "^2.108.0",
     "client-zip": "^2.5.0",

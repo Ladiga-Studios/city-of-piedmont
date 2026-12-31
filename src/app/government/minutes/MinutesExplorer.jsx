@@ -144,7 +144,7 @@ function DetailCard({ m }) {
         Download full minutes (PDF)
       </a>
 
-      <AnchorBadge record={m} />
+      <AnchorBadge record={m} kind="minutes" />
     </article>
   );
 }

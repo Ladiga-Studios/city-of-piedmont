@@ -20,8 +20,7 @@
 --      fingerprint shown always matches the file a resident
 --      actually downloads.
 --
--- After running this, re-anchor from the project root:
---     npm run anchor
+-- The hourly sweep (supabase-fangorn-mainnet.sql) files them again.
 -- ============================================================
 
 -- ---------- 640: Brown bagging ----------
